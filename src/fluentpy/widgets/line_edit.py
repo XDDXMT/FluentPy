@@ -519,18 +519,24 @@ def _paint_spin_box_chrome(widget: QtWidgets.QAbstractSpinBox) -> None:
 
 def _apply_spin_box_theme(widget: QtWidgets.QAbstractSpinBox) -> None:
     tokens = theme.tokens
-    widget.setStyleSheet(
+    # A stylesheet on a NoButtons spin box can collapse its edit field to 1 px in Qt 6.12.
+    editor = widget.lineEdit()
+    editor.setStyleSheet(
         f"""
-QAbstractSpinBox {{
+QLineEdit {{
     background: transparent;
     color: {tokens.text};
     border: none;
-    padding: 0 34px 0 10px;
+    padding: 0;
     selection-background-color: {tokens.accent};
     font-size: {tokens.font_size}px;
 }}
+QLineEdit:disabled {{
+    color: {tokens.disabled};
+}}
 """
     )
+    editor.setTextMargins(10, 0, 34, 0)
 
 
 class _SpinArrowButton(QtWidgets.QAbstractButton):
