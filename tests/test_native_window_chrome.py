@@ -103,6 +103,44 @@ class NativeWindowChromeTests(unittest.TestCase):
             )
             self.assertTrue(self.window.is_title_bar_enabled())
 
+    def test_client_rect_uses_native_maximized_state_during_transitions(self):
+        import ctypes
+        import ctypes.wintypes
+        from unittest.mock import Mock
+
+        user32 = Mock()
+        user32.MonitorFromWindow.return_value = 1
+
+        def get_monitor_info(monitor, pointer):
+            pointer._obj.work = ctypes.wintypes.RECT(0, 0, 2560, 1392)
+            return True
+
+        user32.GetMonitorInfoW.side_effect = get_monitor_info
+        with (
+            patch.object(self.window, "_native_windows_platform", return_value=True),
+            patch.object(ctypes, "windll", Mock(user32=user32), create=True),
+        ):
+            self.window.set_title_bar_enabled(True, native_frame=False)
+            for qt_maximized, windows_maximized, expected in (
+                (True, False, (120, 180, 1470, 1065)),
+                (False, True, (0, 0, 2560, 1392)),
+            ):
+                with self.subTest(qt=qt_maximized, windows=windows_maximized):
+                    client = ctypes.wintypes.RECT(120, 180, 1470, 1065)
+                    message = ctypes.wintypes.MSG()
+                    message.hWnd = 1
+                    message.message, message.wParam = 0x0083, 1
+                    message.lParam = ctypes.addressof(client)
+                    user32.IsZoomed.return_value = windows_maximized
+                    with patch.object(self.window, "isMaximized", return_value=qt_maximized):
+                        result = self.window.nativeEvent(
+                            b"windows_generic_MSG", ctypes.addressof(message)
+                        )
+                    self.assertEqual(result, (True, 0))
+                    self.assertEqual(
+                        (client.left, client.top, client.right, client.bottom), expected
+                    )
+
     def test_close_hover_uses_windows_red_and_white_glyph_in_both_themes(self):
         self.window.set_title_bar_enabled(True, native_frame=False)
         button = self.window.title_bar().close_button

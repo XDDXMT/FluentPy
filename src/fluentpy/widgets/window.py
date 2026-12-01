@@ -586,6 +586,15 @@ class FluentWindow(QtWidgets.QMainWindow):
                 self.unsetCursor()
         return super().eventFilter(watched, event)
 
+    @staticmethod
+    def _native_window_is_maximized(hwnd) -> bool:
+        if not hwnd:
+            return False
+        is_zoomed = ctypes.windll.user32.IsZoomed
+        is_zoomed.argtypes = [ctypes.wintypes.HWND]
+        is_zoomed.restype = ctypes.wintypes.BOOL
+        return bool(is_zoomed(hwnd))
+
     def nativeEvent(self, event_type, message):
         if getattr(self, "_backdrop_enabled", False) and self._native_windows_platform():
             backdrop_message = ctypes.wintypes.MSG.from_address(int(message))
@@ -602,7 +611,12 @@ class FluentWindow(QtWidgets.QMainWindow):
             if msg.message == 0x0083 and msg.wParam:  # WM_NCCALCSIZE
                 # Keep the native styles and DWM shadow, remove only the
                 # separately drawn caption. The Qt bar is the sole caption.
-                if self.isMaximized() and not self.isFullScreen():
+                # Windows can recalculate the client area before Qt updates its state.
+                if (
+                    msg.lParam
+                    and not self.isFullScreen()
+                    and self._native_window_is_maximized(msg.hWnd)
+                ):
 
                     class _MonitorInfo(ctypes.Structure):
                         _fields_ = [
