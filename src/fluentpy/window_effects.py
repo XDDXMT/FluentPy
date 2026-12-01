@@ -128,6 +128,21 @@ def _backdrop_policy_allows() -> bool:
         return False
 
 
+def _sync_mica_caption_color(widget: QtWidgets.QWidget, hwnd: int, suppress: bool) -> None:
+    owner = getattr(widget, "_mica_caption_override_hwnd", None)
+    if owner is not None and owner != hwnd:
+        # The override belongs to the previous native window, even if Qt kept the widget.
+        widget._mica_caption_override_hwnd = None
+
+    if suppress:
+        # DWMWA_CAPTION_COLOR / COLOR_NONE exposes Mica through the Qt caption.
+        if _dwm_set_int(hwnd, 35, -2):
+            widget._mica_caption_override_hwnd = hwnd
+    elif owner == hwnd and _dwm_set_int(hwnd, 35, -1):
+        # COLOR_DEFAULT also restores a system caption when Qt retains the HWND.
+        widget._mica_caption_override_hwnd = None
+
+
 def apply_system_backdrop(
     widget: QtWidgets.QWidget, mode: ThemeMode, active: bool, enabled: bool = True
 ) -> bool:
@@ -154,22 +169,23 @@ def apply_system_backdrop(
         _apply_window_shape(widget, hwnd)
         if enabled and _backdrop_policy_allows():
             if _dwm_set_int(hwnd, 38, 2) and _extend_frame(hwnd, True):
+                _sync_mica_caption_color(widget, hwnd, integrated)
                 return True  # DWMSBT_MAINWINDOW + whole-client DWM surface.
-        # Also undo a previous successful request when policy changes or only
-        # one half of native setup succeeds. Preserve the resize-frame inset.
-        _dwm_set_int(hwnd, 38, 1)  # DWMSBT_NONE
-        _extend_frame(hwnd, False, integrated)
-        return False
     except Exception:
-        # A deleted/recreated native handle must leave ordinary Qt painting
-        # available. Do not add WS_EX_LAYERED or overwrite frame styles here.
-        if hwnd is not None:
+        # A deleted/recreated native handle must leave ordinary Qt painting available.
+        pass
+
+    if hwnd is not None:
+        try:
             try:
-                _dwm_set_int(hwnd, 38, 1)
+                _dwm_set_int(hwnd, 38, 1)  # DWMSBT_NONE
                 _extend_frame(hwnd, False, integrated)
-            except Exception:
-                pass
-        return False
+            finally:
+                # Restore a caption override even if the frame extension fails.
+                _sync_mica_caption_color(widget, hwnd, False)
+        except Exception:
+            pass
+    return False
 
 
 def capture_window_frame(widget: QtWidgets.QWidget) -> QtGui.QImage:

@@ -42,6 +42,74 @@ class WindowEffectTests(unittest.TestCase):
                 self.assertEqual(extend.call_args, call(123, True))
             set_style.assert_not_called()
 
+    def test_mica_caption_color_is_restored_when_switching_to_native_frame(self):
+        self.widget._integrated_windows_frame = True
+        with (
+            patch.object(window_effects.sys, "platform", "win32"),
+            patch.object(window_effects, "_backdrop_policy_allows", return_value=True),
+            patch.object(window_effects, "_dwm_set_int", return_value=True) as attribute,
+            patch.object(window_effects, "_extend_frame", return_value=True),
+        ):
+            self.assertTrue(window_effects.apply_system_backdrop(self.widget, ThemeMode.DARK, True))
+            self.assertEqual(attribute.call_args_list[-2:], [call(123, 38, 2), call(123, 35, -2)])
+
+            self.widget._integrated_windows_frame = False
+            self.assertTrue(window_effects.apply_system_backdrop(self.widget, ThemeMode.DARK, True))
+            self.assertEqual(attribute.call_args, call(123, 35, -1))
+            attribute.reset_mock()
+            self.assertTrue(window_effects.apply_system_backdrop(self.widget, ThemeMode.DARK, True))
+            self.assertNotIn(35, [request.args[1] for request in attribute.call_args_list])
+
+    def test_caption_cleanup_retries_when_backdrop_rollback_also_fails(self):
+        self.widget._integrated_windows_frame = True
+        with (
+            patch.object(window_effects.sys, "platform", "win32"),
+            patch.object(window_effects, "_backdrop_policy_allows", return_value=True),
+            patch.object(window_effects, "_dwm_set_int", return_value=True) as attribute,
+            patch.object(window_effects, "_extend_frame", return_value=True) as extend,
+        ):
+            self.assertTrue(
+                window_effects.apply_system_backdrop(self.widget, ThemeMode.LIGHT, True)
+            )
+            extend.side_effect = OSError("native frame extension unavailable")
+            attribute.side_effect = lambda hwnd, key, value: (key, value) != (35, -1)
+
+            self.assertFalse(
+                window_effects.apply_system_backdrop(self.widget, ThemeMode.LIGHT, True, False)
+            )
+            self.assertEqual(attribute.call_args, call(123, 35, -1))
+
+            extend.side_effect = None
+            attribute.side_effect = None
+            self.assertFalse(
+                window_effects.apply_system_backdrop(self.widget, ThemeMode.DARK, True, False)
+            )
+            self.assertEqual(attribute.call_args, call(123, 35, -1))
+            attribute.reset_mock()
+            self.assertFalse(
+                window_effects.apply_system_backdrop(self.widget, ThemeMode.DARK, True, False)
+            )
+            self.assertNotIn(35, [request.args[1] for request in attribute.call_args_list])
+
+    def test_recreating_the_native_window_drops_its_caption_override(self):
+        self.widget._integrated_windows_frame = True
+        with (
+            patch.object(window_effects.sys, "platform", "win32"),
+            patch.object(window_effects, "_backdrop_policy_allows", return_value=True),
+            patch.object(window_effects, "_dwm_set_int", return_value=True) as attribute,
+            patch.object(window_effects, "_extend_frame", return_value=True),
+        ):
+            self.assertTrue(window_effects.apply_system_backdrop(self.widget, ThemeMode.DARK, True))
+            self.assertEqual(attribute.call_args, call(123, 35, -2))
+            self.widget.winId.return_value = 456
+            self.widget._integrated_windows_frame = False
+            attribute.reset_mock()
+            self.assertTrue(
+                window_effects.apply_system_backdrop(self.widget, ThemeMode.LIGHT, True)
+            )
+            self.assertTrue(all(request.args[0] == 456 for request in attribute.call_args_list))
+            self.assertNotIn(35, [request.args[1] for request in attribute.call_args_list])
+
     def test_rejected_attribute_and_extension_each_roll_back(self):
         for rejected in ("attribute", "extension", "exception"):
             with (
