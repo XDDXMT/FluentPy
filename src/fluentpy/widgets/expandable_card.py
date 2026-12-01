@@ -87,6 +87,8 @@ class _ExpandHeader(QtWidgets.QAbstractButton):
             path = QtGui.QPainterPath()
             path.addRoundedRect(QtCore.QRectF(self.rect()), radius, radius)
             if self._progress > 0:
+                # Keep the rounded area and the strip at its bottom filled where they overlap.
+                path.setFillRule(QtCore.Qt.FillRule.WindingFill)
                 path.addRect(QtCore.QRectF(0, self.height() - radius, self.width(), radius))
             painter.fillPath(path, color)
         color = QtGui.QColor(tokens.text if self.isEnabled() else tokens.text_muted)

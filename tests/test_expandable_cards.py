@@ -50,6 +50,28 @@ class ExpandableCardTests(unittest.TestCase):
         QTest.qWait(360)
         self.app.processEvents()
 
+    def test_expanded_header_highlight_reaches_the_body_divider(self):
+        card = ExpandableCardWidget("更多设置", expanded=True)
+        card.body_layout.addWidget(QtWidgets.QLabel("内容"))
+        self.show_widget(card)
+        header = card.header_button
+        for mode in ("light", "dark"):
+            theme.set_mode(mode)
+            self.app.processEvents()
+            header.setAttribute(QtCore.Qt.WidgetAttribute.WA_UnderMouse, True)
+            for pressed in (False, True):
+                with self.subTest(mode=mode, pressed=pressed):
+                    header.setDown(pressed)
+                    image = card.grab().toImage()
+                    scale = image.devicePixelRatio()
+                    x = round((header.x() + header.width() // 2) * scale)
+                    upper = round((header.y() + 12) * scale)
+                    lower = round((header.geometry().bottom() - 1) * scale)
+                    highlight = image.pixelColor(x, upper)
+                    self.assertNotEqual(highlight.name(), theme.tokens.surface)
+                    self.assertEqual(image.pixelColor(x, lower), highlight)
+        header.setDown(False)
+
     def test_header_is_the_only_card_toggle_and_controls_keep_their_state(self):
         card = ExpandableCardWidget("混合", expanded=True)
         label = QtWidgets.QLabel("混合模式")
