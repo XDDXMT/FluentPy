@@ -190,6 +190,7 @@ class ExpandableCardWidget(SimpleCardWidget):
         self._animation.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
         self._animation.valueChanged.connect(self._set_progress)
         self._animation.finished.connect(self._finish_transition)
+        self._animation.stateChanged.connect(self._sync_parent_height)
         self._refresh_accessibility()
         self._layout_timer.start(0)
 
@@ -278,9 +279,24 @@ class ExpandableCardWidget(SimpleCardWidget):
         if self._viewport.height() != height:
             self._viewport.setFixedHeight(height)
             self.updateGeometry()
+            self._sync_parent_height()
         self.header_button._progress = self._progress
         self.header_button.update()
         self.update()
+
+    @Slot()
+    def _sync_parent_height(self):
+        parent = self.parentWidget()
+        if parent is None or not hasattr(self, "_animation"):
+            return
+        reservation = getattr(parent, "_fluent_expandable_height", None)
+        if reservation is None:
+            if self._animation.state() != QtCore.QAbstractAnimation.State.Running:
+                return
+            if parent.layout() is None:
+                return
+            reservation = parent._fluent_expandable_height = _LayoutHeightReservation(parent)
+        reservation.refresh()
 
     def _finish_transition(self):
         if not self._expanded:
@@ -327,6 +343,72 @@ class ExpandableCardWidget(SimpleCardWidget):
                 self.width() - 2,
                 self.header_button.geometry().bottom() + 1,
             )
+
+
+class _LayoutHeightReservation(QtCore.QObject):
+    """Hold a column at its layout's preferred height while cards animate."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._previous_height = parent.minimumHeight()
+        self._reserved_height = None
+        self._release_timer = QtCore.QTimer(self)
+        self._release_timer.setSingleShot(True)
+        self._release_timer.timeout.connect(self._release)
+        parent.installEventFilter(self)
+
+    @staticmethod
+    def _has_animating_card(layout):
+        for index in range(layout.count()):
+            item = layout.itemAt(index)
+            card = item.widget()
+            if (
+                isinstance(card, ExpandableCardWidget)
+                and card._animation.state() == QtCore.QAbstractAnimation.State.Running
+            ):
+                return True
+            child_layout = item.layout()
+            if child_layout is not None and _LayoutHeightReservation._has_animating_card(
+                child_layout
+            ):
+                return True
+        return False
+
+    def refresh(self):
+        parent = self.parent()
+        layout = parent.layout()
+        if layout is None or not self._has_animating_card(layout):
+            if self._reserved_height is not None and not self._release_timer.isActive():
+                self._release_timer.start(0)
+            return
+
+        self._release_timer.stop()
+        minimum = parent.minimumHeight()
+        if minimum != self._reserved_height:
+            self._previous_height = minimum
+        # The scroll area may resize this column one layout pass later.
+        # Until then, keep its existing rows from shrinking to fit the taller card.
+        height = max(self._previous_height, min(layout.sizeHint().height(), parent.maximumHeight()))
+        self._reserved_height = height
+        if height != minimum:
+            parent.setMinimumHeight(height)
+
+    @Slot()
+    def _release(self):
+        parent = self.parent()
+        layout = parent.layout()
+        if layout is not None and self._has_animating_card(layout):
+            self.refresh()
+            return
+        height = self._reserved_height
+        self._reserved_height = None
+        if parent.minimumHeight() == height and height != self._previous_height:
+            parent.setMinimumHeight(self._previous_height)
+
+    def eventFilter(self, watched, event):
+        if self._reserved_height is not None and event.type() == QtCore.QEvent.Type.ChildRemoved:
+            self._release_timer.start(0)
+        return False
 
 
 class _AccordionLink(QtCore.QObject):
