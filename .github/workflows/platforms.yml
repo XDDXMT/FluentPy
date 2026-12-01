@@ -111,7 +111,7 @@ jobs:
           python -m venv build/installed
           if [ "$RUNNER_OS" = Windows ]; then py=build/installed/Scripts/python; else py=build/installed/bin/python; fi
           "$py" -I -m pip install --force-reinstall build/wheels/native/*.whl
-          "$py" -I scripts/check_release_install.py --expect-backend native --expect-version 0.8.1 --report build/installed-native.json
+          "$py" -I scripts/check_release_install.py --expect-backend native --expect-version 0.8.2 --report build/installed-native.json
       - name: Build and validate universal wheel without an extension
         shell: bash
         env:
@@ -121,7 +121,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then py=build/installed/Scripts/python; else py=build/installed/bin/python; fi
           "$py" -I -m pip uninstall -y fluentpy-qt
           "$py" -I -m pip install --force-reinstall build/wheels/python/*.whl
-          "$py" -I scripts/check_release_install.py --expect-backend python --expect-version 0.8.1 --report build/installed-python.json
+          "$py" -I scripts/check_release_install.py --expect-backend python --expect-version 0.8.2 --report build/installed-python.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -169,16 +169,16 @@ jobs:
           QT_QPA_PLATFORM: ${{ runner.os == 'macOS' && 'cocoa' || 'windows' }}
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            app=dist/workbench/0.8.1/FluentPy-Workbench.app/Contents/MacOS/FluentPy-Workbench
+            app=dist/workbench/0.8.2/FluentPy-Workbench.app/Contents/MacOS/FluentPy-Workbench
           else
-            app=dist/workbench/0.8.1/FluentPy-Workbench/FluentPy-Workbench.exe
+            app=dist/workbench/0.8.2/FluentPy-Workbench/FluentPy-Workbench.exe
           fi
           "$app" --self-test "$PWD/build/frozen-report.json"
       - name: Validate the frozen X11 application
         if: runner.os == 'Linux'
         env:
           QT_QPA_PLATFORM: xcb
-        run: xvfb-run -a dist/workbench/0.8.1/FluentPy-Workbench/FluentPy-Workbench --self-test "$PWD/build/frozen-report.json"
+        run: xvfb-run -a dist/workbench/0.8.2/FluentPy-Workbench/FluentPy-Workbench --self-test "$PWD/build/frozen-report.json"
       - uses: actions/upload-artifact@v4
         with:
           name: workbench-${{ matrix.os }}

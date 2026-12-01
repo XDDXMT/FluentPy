@@ -84,6 +84,13 @@ def main(destination: Path) -> int:
                     app.processEvents()
                     assert not window.grab().isNull(), route
                     checked.append(mode + ":" + route)
+                    if route == "sliders":
+                        editor = window.slider_examples.value_input.lineEdit()
+                        margins = editor.textMargins()
+                        visible_width = editor.width() - margins.left() - margins.right()
+                        assert visible_width > editor.fontMetrics().horizontalAdvance(
+                            editor.text()
+                        ), "Slider value is clipped"
                     if route == "buttons":
                         examples = window.button_examples
                         examples.launch_split.menu().actions()[1].trigger()
